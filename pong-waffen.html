@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="format-detection" content="telephone=no">
+    <meta name="format-detection" content="email=no">
+    <title>Waffen Shooter - 5 Waffenarten</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+        body {
+            background: linear-gradient(to bottom, #1a1a2e, #16213e, #0f3460);
+            overflow: hidden;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #gameCanvas {
+            display: block;
+            background: #0d0d1a;
+            touch-action: none;
+        }
+        #ui {
+            position: fixed;
+            top: 10px;
+            left: 10px;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 8px;
+            pointer-events: none;
+        }
+        #weaponInfo {
+            margin-top: 5px;
+            font-size: 12px;
+            color: #00ff88;
+        }
+        #controls {
+            position: fixed;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .control-btn {
+            background: rgba(255,255,255,0.2);
+            border: 2px solid rgba(255,255,255,0.5);
+            border-radius: 8px;
+            color: white;
+            padding: 10px 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        #weaponSelect {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            border-radius: 8px;
+            color: white;
+            font-size: 12px;
+        }
+        .weapon-btn {
+            display: block;
+            width: 100%;
+            padding: 5px;
+            margin: 2px 0;
+            background: #2d2d44;
+            border: 1px solid #4a4a6a;
+            border-radius: 4px;
+            color: white;
+            text-align: left;
+        }
+        .weapon-btn.active {
+            background: #00ff88;
+            color: #000;
+        }
+        #startScreen {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-family: sans-serif;
+        }
+        #startScreen h1 { margin-bottom: 20px; font-size: 24px; }
+        #startScreen p { margin-bottom: 30px; color: #aaa; }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui">
+        <div id="score">Score: 0</div>
+        <div id="lives">Leben: 5</div>
+        <div id="weaponInfo">Waffe: Pulverpistole</div>
+    </div>
+    <div id="controls">
+        <button class="control-btn" id="fireBtn">🔫 FEUER</button>
+        <button class="control-btn" id="moveBtn">📍 WANDERND</button>
+    </div>
+    <div id="weaponSelect">
+        <div style="color: #00ff88; font-weight: bold; margin-bottom: 5px;">WAFEN AUSWÄHLEN</div>
+        <div class="weapon-btn" data-weapon="pistol">Pulverpistole ⚡</div>
+        <div class="weapon-btn" data-weapon="rifle">Gewehr 💪</div>
+        <div class="weapon-btn" data-weapon="machinegun">Maschinengewehr 🔥</div>
+        <div class="weapon-btn" data-weapon="flak">Flak-Kanone 💣</div>
+        <div class="weapon-btn" data-weapon="laser">Laserwaffe ⚡⚡</div>
+    </div>
+    <div id="startScreen">
+        <h1>🎮 WAFEN SHOOTER 🎮</h1>
+        <p>Tipp auf die Waffe und tippe auf FEUER oder bewege den Finger um zu schießen</p>
+        <p>Klicke auf eine Waffe, um sie zu wählen</p>
+        <button onclick="startGame()" style="margin-top: 20px; padding: 10px 20px; font-size: 16px; background: #00ff88; border: none; border-radius: 5px; color: #000; font-weight: bold;">SIEGEN</button>
+    </div>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        
+        let score = 0;
+        let lives = 5;
+        let player = { x: canvas.width/2, y: canvas.height/2, radius: 15, color: '#00ff88' };
+        let bullets = [];
+        let enemies = [];
+        let particles = [];
+        let currentWeapon = 'pistol';
+        
+        const weapons = {
+            pistol: { name: 'Pulverpistole', speed: 15, damage: 10, color: '#ff6600', size: 5 },
+            rifle: { name: 'Gewehr', speed: 12, damage: 20, color: '#ff8800', size: 6 },
+            machinegun: { name: 'Maschinengewehr', speed: 8, damage: 15, color: '#ffaa00', size: 7 },
+            flak: { name: 'Flak-Kanone', speed: 5, damage: 40, color: '#ffdd00', size: 8 },
+            laser: { name: 'Laserwaffe', speed: 18, damage: 12, color: '#00ffff', size: 4 }
+        };
+        
+        let touching = false;
+        let touchX = canvas.width/2;
+        let touchY = canvas.height/2;
+        let lastTouchY = -1;
+        
+        function handleTouch(e) {
+            e.preventDefault();
+            const touch = e.touches[0] || e.changedTouches[0];
+            touchX = touch.clientX;
+            touchY = touch.clientY;
+            lastTouchY = touchY;
+        }
+        
+        canvas.addEventListener('touchmove', handleTouch, { passive: false });
+        canvas.addEventListener('touchstart', handleTouch, { passive: false });
+        canvas.addEventListener('touchend', () => { });
+        canvas.addEventListener('touchcancel', () => { });
+        
+        document.getElementById('fireBtn').addEventListener('touchstart', handleTouch, { passive: false });
+        document.getElementById('fireBtn').addEventListener('touchend', () => {});
+        
+        document.querySelectorAll('.weapon-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.weapon-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentWeapon = btn.dataset.weapon;
+            });
+        });
+        
+        function fire() {
+            const w = weapons[currentWeapon];
+            bullets.push({
+                x: touchX, y: touchY, vx: (Math.random()-0.5)*2, vy: -w.speed,
+                damage: w.damage, color: w.color, size: w.size, weapon: currentWeapon
+            });
+        }
+        
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y, vx: (Math.random()-0.5)*5,vy: (Math.random()-0.5)*5,
+                    life: 1, color, size: Math.random()*3+2
+                });
+            }
+        }
+        
+        function spawnEnemy() {
+            const x = Math.random() < 0.5 ? 0 : canvas.width;
+            const y = Math.random() * canvas.height;
+            const type = Math.floor(Math.random() * 3);
+            const hp = 3 + type * 2;
+            const speed = 1 + type * 0.5;
+            
+            enemies.push({ x, y, hp, speed, type, radius: 12 + type*4, color: '#ff4444' });
+        }
+        
+        function update() {
+            ctx.fillStyle = 'rgba(13,13,26,0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            bullets.forEach(b => {
+                b.x += b.vx;
+                b.y += b.vy;
+            });
+            
+            enemies.forEach(e => {
+                const dx = e.x - touchX, dy = e.y - touchY;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < 200) {
+                    const angle = Math.atan2(dy, dx);
+                    e.x += Math.cos(angle) * e.speed;
+                    e.y += Math.sin(angle) * e.speed;
+                }
+            });
+            
+            bullets.forEach(b => {
+                bullets.forEach(eb => {
+                    if(Math.abs(b.x - eb.x) < 20 && Math.abs(b.y - eb.y) < 20) {
+                        eb.hp -= b.damage;
+                        createExplosion(eb.x, eb.y, b.color);
+                        if(eb.hp <= 0) {
+                            score += 10;
+                            document.getElementById('score').textContent = 'Score: ' + score;
+                            eb.x = -1000;
+                        }
+                    }
+                });
+            });
+            
+            enemies.forEach(e => {
+                if(e.x < 0 || e.x > canvas.width || e.y < 0 || e.y > canvas.height) {
+                    e.hp = 0;
+                    e.x = -1000;
+                }
+            });
+            
+            bullets.forEach(b => {
+                b.x += b.vx;
+                b.y += b.vy;
+                if(b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) b.x = -1000;
+            });
+            
+            bullets = bullets.filter(b => b.x > 0 && b.x < canvas.width && b.y > 0 && b.y < canvas.height);
+            enemies = enemies.filter(e => e.x > 0 && e.x < canvas.width && e.y > 0 && e.y < canvas.height);
+            
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+            });
+            particles = particles.filter(p => p.life > 0);
+            
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(touchX, touchY, 12, 0, Math.PI*2);
+            ctx.fill();
+            
+            bullets.forEach(b => {
+                ctx.fillStyle = b.color;
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.size, 0, Math.PI*2);
+                ctx.fill();
+            });
+            
+            enemies.forEach(e => {
+                ctx.fillStyle = e.color;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI*2);
+                ctx.fill();
+            });
+            
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            });
+            
+            requestAnimationFrame(update);
+        }
+        
+        function startGame() {
+            document.getElementById('startScreen').style.display = 'none';
+            enemies = [];
+            bullets = [];
+            particles = [];
+            score = 0;
+            lives = 5;
+            document.getElementById('score').textContent = 'Score: 0';
+            document.getElementById('lives').textContent = 'Leben: 5';
+            update();
+        }
+        
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
